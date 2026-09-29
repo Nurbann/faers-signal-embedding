@@ -1,0 +1,6 @@
+# Raw FAERS data (~9 GB), too large for GitHub, shared on Google Drive and
+# should be dragged in after cloning the repo. See README.md for details.
+raw_data/*.csv
+
+# Python's automatic cache files
+__pycache__/
