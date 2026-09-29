@@ -21,7 +21,7 @@ The file name must stay exactly `FAERS_4_SSA_2004-2025_drug_rows.csv` or the scr
 When you're done, the project should look like this:
 
 ```
-Repo_CMPT_496_Capstone_Project/
+cmpt496-faers-signal-embedding/
 ├── raw_data/
 │   └── FAERS_4_SSA_2004-2025_drug_rows.csv
 ├── exploration/
