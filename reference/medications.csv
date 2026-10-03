@@ -1,0 +1,56 @@
+medication,study_class,pairwise_comparator,rationale,analyse
+rivaroxaban,Anticoagulant,apixaban,same class (bleeding contrast),yes
+omeprazole,Proton pump inhibitors,esomeprazole,racemate vs S-isomer,yes
+atorvastatin,Statin,rosuvastatin,the two high-intensity statins,yes
+cilazapril,ACE Inhibitor,ramipril,same class (Canadian market),no
+enalapril,ACE Inhibitor,lisinopril,same class,no
+fosinopril,ACE Inhibitor,lisinopril,same class,no
+lisinopril,ACE Inhibitor,ramipril,two most-used ACE inhibitors,no
+lisinopril / hydrochlorothiazide,ACE Inhibitor,lisinopril,isolates the hydrochlorothiazide component,no
+perindopril,ACE Inhibitor,ramipril,"same class, similar market",no
+quinapril,ACE Inhibitor,lisinopril,same class,no
+ramipril,ACE Inhibitor,lisinopril,two most-used ACE inhibitors,no
+trandolapril,ACE Inhibitor,ramipril,same class,no
+candesartan,Angiotensin II receptor blockers,losartan,same class,no
+losartan,Angiotensin II receptor blockers,lisinopril,cross-class: ARB vs ACE inhibitor (angioedema / cough contrast),no
+telmisartan,Angiotensin II receptor blockers,losartan,same class,no
+apixaban,Anticoagulant,rivaroxaban,same class (bleeding contrast),no
+paroxetine,Antidepressant,lorazepam,"cross-class, WEAK: overlapping anxiety-disorder population only",no
+canagliflozin,Antidiabetic - SGLT2 inhibitors,empagliflozin,same class (amputation signal was canagliflozin-specific),no
+dapagliflozin,Antidiabetic - SGLT2 inhibitors,empagliflozin,same class,no
+empagliflozin,Antidiabetic - SGLT2 inhibitors,dapagliflozin,same class,no
+diazepam,Benzodiazepine,lorazepam,same class,no
+lorazepam,Benzodiazepine,diazepam,same class,no
+bisoprolol,Beta blockers,metoprolol,same class,no
+metoprolol,Beta blockers,bisoprolol,same class,no
+metformin,Biguanides,empagliflozin,cross-class: oral type-2-diabetes alternatives,no
+amlodipine,Calcium channel blocker,diltiazem,dihydropyridine vs non-dihydropyridine CCB,no
+diltiazem,Calcium channel blocker,amlodipine,non-dihydropyridine vs dihydropyridine CCB,no
+cephalexin,Cephalosporins,amoxicillin,oral beta-lactam alternative with overlapping indications,no
+ciprofloxacin,Fluoroquinolones,levofloxacin,same class,no
+levofloxacin,Fluoroquinolones,moxifloxacin,respiratory fluoroquinolones,no
+moxifloxacin,Fluoroquinolones,levofloxacin,respiratory fluoroquinolones,no
+norfloxacin,Fluoroquinolones,ciprofloxacin,urinary fluoroquinolones,no
+dulaglutide,GLP-1 receptor agonist,semaglutide,same class,no
+liraglutide,GLP-1 receptor agonist,semaglutide,same class,no
+semaglutide,GLP-1 receptor agonist,liraglutide,same class,no
+furosemide,Loop diuretics,ramipril,"cross-class, WEAK: shared heart-failure population only",no
+azithromycin,Macrolides,amoxicillin,cross-class: first-line alternatives for community respiratory infection (QT signal contrast),no
+amoxicillin,Penicillin antibiotic class,clavulanate / amoxicillin,isolates the clavulanate component (classic for cholestatic hepatitis),no
+ampicillin,Penicillin antibiotic class,amoxicillin,same-class aminopenicillin,no
+clavulanate / amoxicillin,Penicillin antibiotic class,amoxicillin,isolates the clavulanate component,no
+cloxacillin,Penicillin antibiotic class,cephalexin,alternative anti-staphylococcal agent for skin/soft-tissue infection,no
+penicillin G,Penicillin antibiotic class,penicillin V,"same molecule, parenteral vs oral",no
+penicillin V,Penicillin antibiotic class,amoxicillin,oral alternative for streptococcal pharyngitis,no
+esomeprazole,Proton pump inhibitors,omeprazole,S-isomer vs racemate,no
+pantoprazole,Proton pump inhibitors,omeprazole,same class,no
+rabeprazole,Proton pump inhibitors,pantoprazole,same class,no
+fluvastatin,Statin,pravastatin,low-potency statins,no
+lovastatin,Statin,simvastatin,structurally closest statin,no
+pravastatin,Statin,simvastatin,hydrophilic vs lipophilic statin (myopathy contrast),no
+rosuvastatin,Statin,atorvastatin,the two high-intensity statins,no
+simvastatin,Statin,atorvastatin,"lipophilic statins, different CYP3A4 exposure",no
+sulfamethoxazole / trimethoprim,Sulphonamide,nitrofurantoin,cross-class: uncomplicated UTI alternatives,no
+fosfomycin,Urinary anti-infectives,nitrofurantoin,cross-class: uncomplicated UTI alternatives,no
+methenamine,Urinary anti-infectives,nitrofurantoin,cross-class: UTI prophylaxis alternatives,no
+nitrofurantoin,Urinary anti-infectives,sulfamethoxazole / trimethoprim,cross-class: uncomplicated UTI alternatives,no

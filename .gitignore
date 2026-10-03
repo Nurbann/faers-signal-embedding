@@ -4,3 +4,6 @@ raw_data/*.csv
 
 # Python's automatic cache files
 __pycache__/
+
+# Database built by the pipeline scripts - can always be rebuilt by running them
+data/
