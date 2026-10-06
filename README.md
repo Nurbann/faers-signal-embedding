@@ -35,7 +35,8 @@ cmpt496-faers-signal-embedding/
 ├── pipeline/
 │   ├── section3_drugs.py
 │   ├── section4_reports.py
-│   └── section5_events.py
+│   ├── section5_events.py
+│   └── section6_pairs.py
 ├── data/                                      (created when you run the pipeline)
 │   └── faers.duckdb
 ├── run_pipeline.py                            (runs every pipeline script in order)

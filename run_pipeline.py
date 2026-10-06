@@ -22,6 +22,7 @@ PIPELINE_SCRIPTS = [
     "pipeline/section3_drugs.py",
     "pipeline/section4_reports.py",
     "pipeline/section5_events.py",
+    "pipeline/section6_pairs.py",
 ]
 
 
