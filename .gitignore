@@ -7,3 +7,6 @@ __pycache__/
 
 # Database built by the pipeline scripts - can always be rebuilt by running them
 data/
+
+# CSV copies of the database tables made by export_tables.py
+exports/

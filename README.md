@@ -41,6 +41,8 @@ cmpt496-faers-signal-embedding/
 ├── data/                                      (created when you run the pipeline)
 │   └── faers.duckdb
 ├── run_pipeline.py                            (runs every pipeline script in order)
+├── export_tables.py                           (optional: saves the tables as CSV files)
+├── exports/                                   (created by export_tables.py)
 ├── .gitignore
 └── README.md
 ```
@@ -70,6 +72,21 @@ Use this after cloning, or any time something changes.
 If the drug name correction rules in exploration/section3_build_drug_corrections.py
 were changed, run that script first to rebuild reference/drug_name_corrections.csv,
 then run python run_pipeline.py.
+
+
+### Looking at the tables (CSV export)
+
+The tables are stored in data/faers.duckdb, which can't be opened in Excel. To get CSV copies, run this after run_pipeline.py:
+
+```
+python export_tables.py
+```
+
+It writes one CSV per table to the exports/ folder (not on GitHub and is created when the script is ran). 
+To export only some tables, name them: python export_tables.py reports eligible_pairs
+
+Excel can only show about 1 million rows. For bigger tables (reports, report_drugs,
+report_events) it also writes tablename_preview.csv with the first 1,000 rows, which opens in Excel. 
 
 
 ### Exploration scripts
@@ -154,8 +171,8 @@ kept in the event_dictionary table.
 
 ### About the comparators
 
-Each Drug x Outcome signal is calculated against three comparison groups
-(PDF section 7), listed in the comparator_sets table:
+Each Drug x Outcome signal is calculated against three comparison groups, 
+listed in the comparator_sets table:
 
 - curated_universe (C1): all other drugs in our data. Our data only has our 55
   medications, so this is a curated-universe comparator, not all of FAERS.
