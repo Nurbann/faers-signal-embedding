@@ -36,6 +36,7 @@ cmpt496-faers-signal-embedding/
 │   └── section4_reports.py
 ├── data/                                      (created when you run the pipeline)
 │   └── faers.duckdb
+├── run_pipeline.py                            (runs every pipeline script in order)
 ├── .gitignore
 └── README.md
 ```
@@ -52,23 +53,31 @@ pip install duckdb
 
 Run scripts from the main project folder.
 
-Pipeline (builds the tables in data/faers.duckdb, run in this order):
+### Rebuild everything (one command)
 
 ```
-python pipeline/section3_drugs.py
-python pipeline/section4_reports.py
+python run_pipeline.py
 ```
 
-Exploration (only needed to look at the data or change the corrections list):
+This runs every pipeline script in the right order and builds all the tables in
+data/faers.duckdb. It takes about 15 seconds. If one script fails, it stops and shows the error. 
+Use this after cloning, or any time something changes.
+
+If the drug name correction rules in exploration/section3_build_drug_corrections.py
+were changed, run that script first to rebuild reference/drug_name_corrections.csv,
+then run python run_pipeline.py.
+
+
+### Exploration scripts
+
+These only print information to check the data, except section3_build_drug_corrections.py,
+which rebuilds reference/drug_name_corrections.csv. They are not part of run_pipeline.py.
 
 ```
 python exploration/section2_check_data.py
 python exploration/section3_build_drug_corrections.py
 python exploration/section4_check_duplicates.py
 ```
-
-section3_build_drug_corrections.py rebuilds reference/drug_name_corrections.csv. Only run it
-if the correction rules change, then run the pipeline scripts again in order.
 
 ## Folders
 
