@@ -6,7 +6,7 @@
 
 ```
 git clone <repository-url>
-cd Repo_CMPT_496_Capstone_Project
+cd cmpt496-faers-signal-embedding
 ```
 
 ### 2. Add the raw data
@@ -29,9 +29,11 @@ cmpt496-faers-signal-embedding/
 │   └── drug_name_corrections.csv              (included in the repo)
 ├── exploration/
 │   ├── section2_check_data.py
-│   └── section3_build_drug_corrections.py
+│   ├── section3_build_drug_corrections.py
+│   └── section4_check_duplicates.py
 ├── pipeline/
-│   └── section3_drugs.py
+│   ├── section3_drugs.py
+│   └── section4_reports.py
 ├── data/                                      (created when you run the pipeline)
 │   └── faers.duckdb
 ├── .gitignore
@@ -45,6 +47,28 @@ Requires Python 3.10 or newer.
 ```
 pip install duckdb
 ```
+
+## Running
+
+Run scripts from the main project folder.
+
+Pipeline (builds the tables in data/faers.duckdb, run in this order):
+
+```
+python pipeline/section3_drugs.py
+python pipeline/section4_reports.py
+```
+
+Exploration (only needed to look at the data or change the corrections list):
+
+```
+python exploration/section2_check_data.py
+python exploration/section3_build_drug_corrections.py
+python exploration/section4_check_duplicates.py
+```
+
+section3_build_drug_corrections.py rebuilds reference/drug_name_corrections.csv. Only run it
+if the correction rules change, then run the pipeline scripts again in order.
 
 ## Folders
 
@@ -69,6 +93,40 @@ This file lists 2,121 names to remove or move to the correct drug, with the reas
 It is built by exploration/section3_build_drug_corrections.py and used by pipeline/section3_drugs.py.
 
 Disclosure: As of October 10, 2026 the hardcoded list within section3_build_drug_corrections.py of wrong and reassign names were generated with the help of CLAUDE Code OPUS 5.5
+
+### Drug mapping rules
+
+These rules decide how drug names in the reports are mapped to our 55 medications.
+They were confirmed in an email with Prof. Abdullah (October 3, 2026).
+
+1. reference/medications.csv and its study_class column are the reference list of
+   drugs and drug classes. The file is kept unchanged from the starter program.
+2. Different active ingredients are never merged, even within the same class
+   (e.g. flucloxacillin is not counted as cloxacillin). Reports for a drug that is
+   not one of our 55 medications are not counted.
+3. Names that are a different medicine (e.g. ITRIZOLE is itraconazole, not
+   sulfamethoxazole / trimethoprim) are removed.
+4. Names that belong to another drug on our list are moved to that drug
+   (e.g. SELOKEN ZOC is metoprolol, not simvastatin).
+5. Combination pills stay separate from single-ingredient drugs (PDF section 3 step 3).
+   Combinations on our list are kept and put in the class of their main ingredient
+   (e.g. lisinopril / hydrochlorothiazide is in the ACE Inhibitor class).
+   Combinations not on our list are removed.
+6. Names too vague to tell which drug was meant (e.g. just "PENICILLIN") are removed.
+
+All corrections are listed in reference/drug_name_corrections.csv with the reason for
+each, and built by exploration/section3_build_drug_corrections.py.
+
+### About deduplication
+
+The PDF (section 4) asks to keep only the latest version of each FAERS case. Our data
+comes from openFDA, which already does this: the Safetyreport ID is the case ID, and
+"openFDA only shows the most recent version" of each report
+(open.fda.gov/fields/drugevent.yaml). As the PDF says to do when data was already
+deduplicated upstream, we record this instead of deduplicating again.
+exploration/section4_check_duplicates.py checks that our data agrees. About 0.05% of
+reports are identical to another report under a different ID; without a case ID these
+can't be told apart from different patients, so they are kept.
 
 ### About data/
 
