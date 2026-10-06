@@ -36,7 +36,8 @@ cmpt496-faers-signal-embedding/
 │   ├── section3_drugs.py
 │   ├── section4_reports.py
 │   ├── section5_events.py
-│   └── section6_pairs.py
+│   ├── section6_pairs.py
+│   └── section7_comparators.py
 ├── data/                                      (created when you run the pipeline)
 │   └── faers.duckdb
 ├── run_pipeline.py                            (runs every pipeline script in order)
@@ -150,6 +151,20 @@ We don't have the MedDRA dictionary itself, so old terms are not updated to newe
 and the MedDRA version is "as reported" (not given by openFDA). 83 PTs have no SOC in
 the data ("NA") and are stored with SOC unknown. The original spelling of every term is
 kept in the event_dictionary table.
+
+### About the comparators
+
+Each Drug x Outcome signal is calculated against three comparison groups
+(PDF section 7), listed in the comparator_sets table:
+
+- curated_universe (C1): all other drugs in our data. Our data only has our 55
+  medications, so this is a curated-universe comparator, not all of FAERS.
+- same_class (C2): the other drugs in the same class (study_class in medications.csv).
+  The 6 drugs alone in their class have no same_class comparator.
+- pairwise (C3): one second drug, the pairwise_comparator in medications.csv.
+
+Reports that also have the target drug as a suspect are left out of all three
+comparison groups, so a report is never on both sides of the comparison.
 
 ### About data/
 
