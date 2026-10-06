@@ -21,6 +21,7 @@ REPO_PATH = Path(__file__).parent
 PIPELINE_SCRIPTS = [
     "pipeline/section3_drugs.py",
     "pipeline/section4_reports.py",
+    "pipeline/section5_events.py",
 ]
 
 

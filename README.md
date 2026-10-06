@@ -30,10 +30,12 @@ cmpt496-faers-signal-embedding/
 ├── exploration/
 │   ├── section2_check_data.py
 │   ├── section3_build_drug_corrections.py
-│   └── section4_check_duplicates.py
+│   ├── section4_check_duplicates.py
+│   └── section5_check_events.py
 ├── pipeline/
 │   ├── section3_drugs.py
-│   └── section4_reports.py
+│   ├── section4_reports.py
+│   └── section5_events.py
 ├── data/                                      (created when you run the pipeline)
 │   └── faers.duckdb
 ├── run_pipeline.py                            (runs every pipeline script in order)
@@ -60,7 +62,7 @@ python run_pipeline.py
 ```
 
 This runs every pipeline script in the right order and builds all the tables in
-data/faers.duckdb. It takes about 15 seconds. If one script fails, it stops and shows the error. 
+data/faers.duckdb. It takes about 25 seconds. If one script fails, it stops and shows the error. 
 Use this after cloning, or any time something changes.
 
 If the drug name correction rules in exploration/section3_build_drug_corrections.py
@@ -77,6 +79,7 @@ which rebuilds reference/drug_name_corrections.csv. They are not part of run_pip
 python exploration/section2_check_data.py
 python exploration/section3_build_drug_corrections.py
 python exploration/section4_check_duplicates.py
+python exploration/section5_check_events.py
 ```
 
 ## Folders
@@ -136,6 +139,16 @@ deduplicated upstream, we record this instead of deduplicating again.
 exploration/section4_check_duplicates.py checks that our data agrees. About 0.05% of
 reports are identical to another report under a different ID; without a case ID these
 can't be told apart from different patients, so they are kept.
+
+### About reaction terms (MedDRA)
+
+Reactions in FAERS are coded with MedDRA, the standard dictionary of medical terms. 
+The Reactions column already holds MedDRA Preferred Terms (PTs), and the SOC column holds the System Organ Class (body system) for each one. pipeline/section5_events.py splits them
+into one row per reaction and standardizes the PTs by uppercasing and tidying spaces.
+We don't have the MedDRA dictionary itself, so old terms are not updated to newer names
+and the MedDRA version is "as reported" (not given by openFDA). 83 PTs have no SOC in
+the data ("NA") and are stored with SOC unknown. The original spelling of every term is
+kept in the event_dictionary table.
 
 ### About data/
 
