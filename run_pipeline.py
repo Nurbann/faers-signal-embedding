@@ -30,6 +30,7 @@ PIPELINE_SCRIPTS = [
     "pipeline/section11_robustness.py",
     "pipeline/section12_class_anomaly.py",
     "pipeline/section13_uncertainty.py",
+    "pipeline/section14_embedding.py",
 ]
 
 
