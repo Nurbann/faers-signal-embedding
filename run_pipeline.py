@@ -25,6 +25,7 @@ PIPELINE_SCRIPTS = [
     "pipeline/section6_pairs.py",
     "pipeline/section7_comparators.py",
     "pipeline/section8_signals.py",
+    "pipeline/section9_temporal.py",
 ]
 
 
