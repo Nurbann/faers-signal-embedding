@@ -10,3 +10,6 @@ data/
 
 # CSV copies of the database tables made by export_tables.py
 exports/
+
+# Files made by export_handoff.py for the rest of the team - can always be remade
+handoff/
