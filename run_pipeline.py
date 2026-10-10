@@ -27,6 +27,9 @@ PIPELINE_SCRIPTS = [
     "pipeline/section8_signals.py",
     "pipeline/section9_temporal.py",
     "pipeline/section10_demographics.py",
+    "pipeline/section11_robustness.py",
+    "pipeline/section12_class_anomaly.py",
+    "pipeline/section13_uncertainty.py",
 ]
 
 
