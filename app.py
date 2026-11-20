@@ -140,7 +140,7 @@ pair_annual_subset = annual_df[
     (annual_df["pt"] == selected_event)
 ]
 
-Pairwise numbers: precomputed rows for the default comparator, live ones for any other drug.
+# Pairwise numbers: precomputed rows for the default comparator, live ones for any other drug.
 if is_custom:
     pair_annual_subset = pair_annual_subset[pair_annual_subset["comparator"] != "pairwise"]
     if DATABASE_PATH.exists():
@@ -158,7 +158,7 @@ else:
 
 chart_data = pair_annual_subset[pair_annual_subset["a"] >= min_reports_slider]
 
----- click a point -> zoom to that year and show its breakdown ----
+#---- click a point -> zoom to that year and show its breakdown ----
 # The clicked year is kept in session_state for this drug + event, so it survives the chart
 # being redrawn (zoomed). "Show all years" clears it and gives the chart a fresh key, which
 # also clears Plotly's own selection.
