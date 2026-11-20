@@ -1,7 +1,15 @@
 import streamlit as st
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 from pathlib import Path
+
+import custom_comparator   # live pairwise comparison against any drug (custom_comparator.py)
+
+# Folders are found relative to this file, so the app works whichever folder the
+# terminal is in (like REPO_PATH in the pipeline scripts).
+REPO_PATH = Path(__file__).parent
+DATABASE_PATH = REPO_PATH / "data" / "faers.duckdb"   # for custom comparators and the under 21 / 21-64 groups
 
 # setup page configuration
 st.set_page_config(page_title="FAERS Signal Embedding Platform", layout="wide")
