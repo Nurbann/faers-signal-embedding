@@ -17,7 +17,7 @@ st.set_page_config(page_title="FAERS Signal Embedding Platform", layout="wide")
 @st.cache_data
 def load_handoff_data():
     """load all precomputed handoff tables exported from the pipeline."""
-    base_path = Path("handoff")
+    base_path = REPO_PATH / "handoff"
     
     # signal_embeddings.csv: stores embeddings, 8D scores, and primary lookup keys
     embeddings = pd.read_csv(base_path / "signal_embeddings.csv") if (base_path / "signal_embeddings.csv").exists() else None
@@ -56,13 +56,45 @@ min_reports_slider = st.sidebar.slider(
 st.sidebar.markdown("---")
 st.sidebar.header("Pairwise comparator")
 
-# use the comprehensive drug list for the pairwise selector (matching the medication side panel style)
-pairwise_options = sorted(embeddings_df["canonical_drug"].dropna().unique())
+# The pipeline precomputes ONE pairwise comparator per drug: the pairwise_comparator in
+# reference/medications.csv (pipeline/section7_comparators.py). Its rows in the handoff
+# tables are labelled comparator = "pairwise", and it's the one the embedding's robustness
+# score (R) uses. Any other drug picked here is calculated live from data/faers.duckdb by
+# custom_comparator.py, with the same rules as sections 8 and 9.
+@st.cache_data
+def load_medications():
+    meds = pd.read_csv(REPO_PATH / "reference" / "medications.csv")
+    return dict(zip(meds["medication"], meds["pairwise_comparator"]))
+
+medications = load_medications()
+default_pairwise = medications.get(selected_drug)
+pairwise_options = sorted(d for d in medications if d != selected_drug)
 
 selected_pairwise = st.sidebar.selectbox(
     "Compare directly against",
-    options=pairwise_options if pairwise_options else ["None available"]
+    options=pairwise_options,
+    index=pairwise_options.index(default_pairwise) if default_pairwise in pairwise_options else 0,
+    format_func=lambda d: f"{d} (default)" if d == default_pairwise else d,
+    
 )
+
+is_custom = selected_pairwise != default_pairwise
+
+if not is_custom:
+    st.sidebar.caption("Default from reference/medications.csv: precomputed by the pipeline "
+                       "and used for the embedding's robustness score.")
+elif DATABASE_PATH.exists():
+    st.sidebar.caption(f"Custom comparison, calculated from data/faers.duckdb. For exploring only: "
+                       f"the embedding still uses {default_pairwise}.")
+else:
+    st.sidebar.warning("Custom comparators are calculated from data/faers.duckdb, which wasn't found. "
+                       "Run `python run_pipeline.py` first.")
+
+# Cached so switching back and forth doesn't recalculate.
+@st.cache_data(show_spinner="Calculating the custom comparison...")
+def custom_pairwise(drug, pt, comparator):
+    return (custom_comparator.pooled(DATABASE_PATH, drug, pt, comparator),
+            custom_comparator.annual(DATABASE_PATH, drug, pt, comparator))
 
 # ==================== MAIN PAGE HEADER & SUMMARY ====================
 st.title("FAERS Signal Embedding Platform")
@@ -86,7 +118,8 @@ if not feat_row.empty:
     col_m1.metric("ROR (curated universe)", f"{r_feat.get('ror', 0):.2f}" if pd.notna(r_feat.get('ror')) else "n/a")
     col_m2.metric("PRR (curated universe)", f"{r_feat.get('prr', 0):.2f}" if pd.notna(r_feat.get('prr')) else "n/a")
     col_m3.metric("Reporting fraction", f"{r_feat.get('rf', 0):.3f}" if pd.notna(r_feat.get('rf')) else "n/a")
-    col_m4.metric("Reports (this pair)", f"{int(r_feat.get('n_reports', 0)):,}" if pd.notna(r_feat.get('n_reports')) else "n/a")
+     # signal_features has no n_reports column: the pair's report count is cell a of the 2x2 table
+    col_m4.metric("Reports (this pair)", f"{int(r_feat.get('a', 0)):,}" if pd.notna(r_feat.get('a')) else "n/a")
     sig_val = "YES" if r_feat.get('is_signal') == True else "NO"
     col_m5.metric("Signal (lower CI > 1)", sig_val)
 else:
@@ -106,19 +139,53 @@ pair_annual_subset = annual_df[
     (annual_df["canonical_drug"] == selected_drug) & 
     (annual_df["pt"] == selected_event)
 ]
+
+Pairwise numbers: precomputed rows for the default comparator, live ones for any other drug.
+if is_custom:
+    pair_annual_subset = pair_annual_subset[pair_annual_subset["comparator"] != "pairwise"]
+    if DATABASE_PATH.exists():
+        pairwise_pooled, pairwise_annual = custom_pairwise(selected_drug, selected_event, selected_pairwise)
+        if not pairwise_annual.empty:
+            pair_annual_subset = pd.concat(
+                [pair_annual_subset, pairwise_annual.assign(comparator="pairwise")], ignore_index=True)
+    else:
+        pairwise_pooled = None
+else:
+    match = features_df[(features_df["canonical_drug"] == selected_drug) &
+                        (features_df["pt"] == selected_event) &
+                        (features_df["comparator"] == "pairwise")]
+    pairwise_pooled = match if not match.empty else None
+
 chart_data = pair_annual_subset[pair_annual_subset["a"] >= min_reports_slider]
+
+---- click a point -> zoom to that year and show its breakdown ----
+# The clicked year is kept in session_state for this drug + event, so it survives the chart
+# being redrawn (zoomed). "Show all years" clears it and gives the chart a fresh key, which
+# also clears Plotly's own selection.
+st.session_state.setdefault("annual_chart_nonce", 0)
+annual_chart_key = f"annual_chart_{selected_drug}_{selected_event}_{st.session_state.annual_chart_nonce}"
+_chart_state = st.session_state.get(annual_chart_key)
+_points = (_chart_state or {}).get("selection", {}).get("points", []) if _chart_state else []
+if _points:
+    st.session_state.detail_year = (selected_drug, selected_event, int(round(_points[0]["x"])))
+_detail = st.session_state.get("detail_year")
+detail_year = _detail[2] if _detail and _detail[:2] == (selected_drug, selected_event) else None
+
+def _clear_detail_year():
+    st.session_state.detail_year = None
+    st.session_state.annual_chart_nonce += 1
 
 fig_annual = go.Figure()
 
 comparators_to_plot = [
     ("curated_universe", "Curated universe", "#1f77b4", "solid"),
     ("same_class", "Same therapeutic class", "#ff7f0e", "dash"),
-    (selected_pairwise, f"Pairwise vs {selected_pairwise}", "#2ca02c", "dot")
+    # the comparator column holds "pairwise", not the comparator drug's name
+    ("pairwise", f"Pairwise vs {selected_pairwise}" + (" (custom)" if is_custom else ""), "#2ca02c", "dot")
+    
 ]
 
 for comp_key, comp_label, comp_color, comp_dash in comparators_to_plot:
-    if not comp_key or comp_key == "None available":
-        continue
     comp_data = chart_data[chart_data["comparator"] == comp_key].sort_values("year")
     if not comp_data.empty:
         fig_annual.add_trace(go.Scatter(
@@ -135,10 +202,16 @@ for comp_key, comp_label, comp_color, comp_dash in comparators_to_plot:
                 visible=True,
                 color=comp_color
             ),
-            hovertemplate="Year: %{x}<br>ROR: %{y:.2f}<extra></extra>"
+            marker=dict(size=9),
+            hovertemplate="Year: %{x}<br>ROR: %{y:.2f}<br><i>Click for this year's breakdown</i><extra></extra>"
         ))
 
 fig_annual.add_hline(y=1.0, line_dash="dash", line_color="gray", annotation_text="ROR = 1", annotation_position="top right")
+
+if detail_year is not None:
+    # highlight the clicked year and zoom to three years either side
+    fig_annual.add_vrect(x0=detail_year - 0.5, x1=detail_year + 0.5, fillcolor="#ffd166", opacity=0.25, line_width=0, layer="below")
+    fig_annual.update_xaxes(range=[detail_year - 3.5, detail_year + 3.5], dtick=1)
 
 fig_annual.update_layout(
     xaxis_title="Year",
@@ -150,7 +223,224 @@ fig_annual.update_layout(
     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
 )
 
-st.plotly_chart(fig_annual, use_container_width=True)
+st.plotly_chart(fig_annual, use_container_width=True, key=annual_chart_key,
+                on_select="rerun", selection_mode="points")
+if detail_year is None:
+    st.caption("Click a point to zoom in on that year and see who the reports came from.")
+
+# ---- the clicked year's breakdown ----
+@st.cache_data(show_spinner="Loading the year's reports...")
+def load_year_profile(drug, pt, year):
+    return custom_comparator.year_profile(DATABASE_PATH, drug, pt, year)
+
+if detail_year is not None:
+    head_col, button_col = st.columns([4, 1])
+    head_col.subheader(f"{detail_year}: {selected_drug} → {selected_event}")
+    button_col.button("Show all years", on_click=_clear_detail_year, use_container_width=True)
+
+    year_rows = chart_data[chart_data["year"] == detail_year]
+    if not DATABASE_PATH.exists():
+        st.info("The year breakdown reads individual reports from data/faers.duckdb, which wasn't found. "
+                "Run `python run_pipeline.py` first.")
+    else:
+        try:
+            prof = load_year_profile(selected_drug, selected_event, detail_year)
+        except Exception as err:
+            prof = None
+            st.warning(f"Couldn't read this year's reports from data/faers.duckdb: {err}")
+        if prof is not None:
+            total = prof[prof["dimension"] == "Total"].iloc[0]
+            n_event, n_drug = int(total["n_event"]), int(total["n_drug"])
+
+            m = st.columns(2 + len(year_rows))
+            m[0].metric("Reports with this event", f"{n_event:,}")
+            m[1].metric("Share of the drug's reports", f"{100 * n_event / n_drug:.1f}%" if n_drug else "n/a",
+                        help=f"{n_event:,} of the {n_drug:,} reports naming {selected_drug} as a suspect drug in {detail_year}.")
+            labels = {"curated_universe": "ROR vs universe", "same_class": "ROR vs class",
+                      "pairwise": f"ROR vs {selected_pairwise}"}
+            for col, r in zip(m[2:], year_rows.sort_values("comparator", key=lambda s: s.map(
+                    {"curated_universe": 0, "same_class": 1, "pairwise": 2})).itertuples()):
+                col.metric(labels.get(r.comparator, r.comparator), f"{r.ror:.2f}",
+                           help=f"95% CI {r.ror_low:.2f}–{r.ror_high:.2f}")
+            if n_event < 10:
+                st.warning(f"Only {n_event} reports this year, so the percentages below can swing a lot.")
+
+            prof = prof.assign(
+                pct_event=100 * prof["n_event"] / max(n_event, 1),           # share of this event's reports
+                pct_drug=100 * prof["n_drug"] / max(n_drug, 1),              # share of all the drug's reports
+                rate=(100 * prof["n_event"] / prof["n_drug"].where(prof["n_drug"] > 0)),  # % of the group's reports with the event
+            )
+
+            def breakdown_chart(dim, title):
+                d = prof[prof["dimension"] == dim]
+                fig = go.Figure()
+                fig.add_trace(go.Bar(y=d["group"], x=d["pct_event"], orientation="h", name=f"Reports with {selected_event.lower()}",
+                                     marker_color="#ef553b", text=[f"{v:.0f}%" for v in d["pct_event"]], textposition="outside",
+                                     customdata=d[["n_event"]], hovertemplate="%{y}: %{x:.1f}% (%{customdata[0]:,} reports)<extra></extra>"))
+                fig.add_trace(go.Bar(y=d["group"], x=d["pct_drug"], orientation="h", name=f"All {selected_drug} reports",
+                                     marker_color="#7f8c9a", text=[f"{v:.0f}%" for v in d["pct_drug"]], textposition="outside",
+                                     customdata=d[["n_drug"]], hovertemplate="%{y}: %{x:.1f}% (%{customdata[0]:,} reports)<extra></extra>"))
+                height = 110 + 52 * len(d)
+                plot_px = height - 40 - 70                                   # minus top and bottom margins
+                fig.update_layout(title=title, barmode="group", template="plotly_dark", height=height,
+                                  xaxis=dict(ticksuffix="%", range=[0, min(100, max(d["pct_event"].max(), d["pct_drug"].max()) * 1.25 + 5)]),
+                                  yaxis=dict(autorange="reversed"), margin=dict(l=10, r=10, t=40, b=70),
+                                  legend=dict(orientation="h", yanchor="top", y=-38 / plot_px, x=0))  # 38 px below the axis
+                return fig
+
+            c1, c2 = st.columns(2)
+            c1.plotly_chart(breakdown_chart("Sex", "Sex"), use_container_width=True)
+            c2.plotly_chart(breakdown_chart("Age", "Age group"), use_container_width=True)
+            c3, c4 = st.columns(2)
+            c3.plotly_chart(breakdown_chart("Outcome", "Seriousness (a report can be in several)"), use_container_width=True)
+            c4.plotly_chart(breakdown_chart("Reporter", "Who reported it"), use_container_width=True)
+            st.caption(
+                f"Red: how the {n_event:,} reports with {selected_event.lower()} in {detail_year} split up. Grey: the same "
+                f"split for all {n_drug:,} {selected_drug} reports that year, for comparison. A red bar much longer than its "
+                "grey one means that group is over-represented among this event's reports. Unknown = sex or age not reported. "
+                "These are reports, not patients or rates of harm."
+            )
+            with st.expander("Show the numbers"):
+                tbl = prof[prof["dimension"] != "Total"].rename(columns={
+                    "dimension": "Breakdown", "group": "Group", "n_event": f"Reports with {selected_event.lower()}",
+                    "pct_event": "% of those", "n_drug": f"All {selected_drug} reports", "pct_drug": "% of all",
+                    "rate": "% of the group's reports with the event"})
+                st.dataframe(tbl.round(1), hide_index=True, use_container_width=True)
+
+# All years together for the pairwise comparator, so a custom choice has a summary number too.
+if pairwise_pooled is not None:
+    p = pairwise_pooled.iloc[0]
+    st.caption(
+        f"All years, pairwise vs {selected_pairwise}{' (custom)' if is_custom else ''}: "
+        f"ROR {p['ror']:.2f} (95% CI {p['ror_low']:.2f}–{p['ror_high']:.2f}), "
+        f"a = {int(p['a']):,}, b = {int(p['b']):,}, c = {int(p['c']):,}, d = {int(p['d']):,}"
+        f"{', zero cell corrected' if bool(p['continuity_applied']) else ''}. "
+        f"Signal (lower CI > 1): {'yes' if bool(p['is_signal']) else 'no'}."
+    )
+elif is_custom and DATABASE_PATH.exists():
+    st.caption(f"{selected_pairwise} has no reports outside {selected_drug}'s own reports, so there is nothing to compare against.")
+
+# ==================== ROR BY PATIENT GROUP (SEX / AGE) ====================
+# Each row is the same ROR calculated with only one group's reports (PDF section 10), drawn
+# against the all-patients ROR as a baseline. Age bands are under 21, 21-64 and 65+.
+# With data/faers.duckdb these are calculated by custom_comparator.subgroups() (checked to
+# match signal_features_strata exactly). Without it, the precomputed handoff table
+# signal_features_strata.csv is used, which only has the pipeline's under 65 / 65+ split.
+st.subheader("ROR by patient group")
+
+GROUP_LABELS = {"male": "Male", "female": "Female", "under_21": "Under 21", "21_to_64": "21–64",
+                "65_plus": "65 and over", "under_65": "Under 65"}
+GROUP_COLORS = {"male": "#9467bd", "female": "#9467bd"}          # sex groups purple; age groups teal (default below)
+
+subgroup_comparators = {"curated_universe": "Curated universe",
+                        "same_class": "Same therapeutic class",
+                        "pairwise": f"Pairwise vs {selected_pairwise}" + (" (custom)" if is_custom else "")}
+subgroup_comp = st.radio("Compare against", options=list(subgroup_comparators),
+                         format_func=subgroup_comparators.get, horizontal=True, key="subgroup_comparator")
+
+@st.cache_data(show_spinner="Calculating patient groups...")
+def live_subgroups(drug, pt, comparator, pairwise_drug):
+    if comparator == "curated_universe":
+        refs = None
+    elif comparator == "same_class":
+        refs = custom_comparator.reference_drugs_for(DATABASE_PATH, drug, "same_class")
+        if not refs:
+            return pd.DataFrame()
+    else:
+        refs = [pairwise_drug]
+    return custom_comparator.subgroups(DATABASE_PATH, drug, pt, refs)
+
+@st.cache_data
+def load_strata():
+    path = REPO_PATH / "handoff" / "signal_features_strata.csv"
+    return pd.read_csv(path) if path.exists() else None
+
+groups, baseline, source_note, explained = pd.DataFrame(), None, "", False
+if DATABASE_PATH.exists():
+    try:
+        live = live_subgroups(selected_drug, selected_event, subgroup_comp, selected_pairwise)
+    except Exception as err:                       # e.g. the database is locked by run_pipeline.py
+        live, explained = pd.DataFrame(), True
+        st.warning(f"Couldn't calculate the patient groups from data/faers.duckdb: {err}")
+    if not live.empty:
+        baseline = live[live["stratum"] == "all"].iloc[0]
+        groups = live[live["stratum"] != "all"]
+elif subgroup_comp == "pairwise" and is_custom:
+    st.info("Patient groups for a custom pairwise comparator need data/faers.duckdb.")
+    explained = True
+else:
+    strata_df = load_strata()
+    if strata_df is not None:
+        g = strata_df[(strata_df["canonical_drug"] == selected_drug) & (strata_df["pt"] == selected_event) &
+                      (strata_df["comparator"] == subgroup_comp)].copy()
+        g["too_few"] = False
+        order = ["male", "female", "under_65", "65_plus"]
+        groups = g.set_index("stratum").reindex([s for s in order if s in set(g["stratum"])]).reset_index()
+        b = features_df[(features_df["canonical_drug"] == selected_drug) & (features_df["pt"] == selected_event) &
+                        (features_df["comparator"] == subgroup_comp)]
+        baseline = b.iloc[0] if not b.empty else None
+        source_note = (" Without data/faers.duckdb the precomputed groups are shown (under 65 / 65+); "
+                       "the under 21 and 21–64 groups need the database.")
+
+if baseline is None:
+    if not explained:
+        st.info("No patient-group results for this comparator: "
+            + ("the drug is alone in its class." if subgroup_comp == "same_class" else "nothing to compare against."))
+else:
+    fig_groups = go.Figure()
+    # baseline: all patients, as a dashed line with its 95% CI as a shaded band
+    fig_groups.add_vrect(x0=baseline["ror_low"], x1=baseline["ror_high"], fillcolor="#1f77b4", opacity=0.15, line_width=0, layer="below")
+    fig_groups.add_vline(x=baseline["ror"], line_dash="dash", line_color="#1f77b4", line_width=2)
+    fig_groups.add_vline(x=1.0, line_dash="dot", line_color="gray")
+    # Labels are added separately: on a log axis an annotation's x is log10(value), and
+    # add_vline's own annotation_text gets that wrong.
+    fig_groups.add_annotation(x=np.log10(baseline["ror"]), y=1, xref="x", yref="paper", yanchor="bottom",
+                              text=f"All patients: {baseline['ror']:.2f}", showarrow=False, font=dict(color="#1f77b4"))
+    fig_groups.add_annotation(x=0, y=0, xref="x", yref="paper", yanchor="top", xanchor="left",
+                              text=" ROR = 1", showarrow=False, font=dict(color="gray", size=11))
+
+    labels, too_few_labels = [], []
+    for g in groups.itertuples():
+        name = GROUP_LABELS.get(g.stratum, g.stratum)
+        label = f"{name} (too few reports)" if g.too_few else f"{name} · {int(g.a):,} reports"
+        labels.append(label)
+        if g.too_few:
+            too_few_labels.append(name)
+            continue
+        fig_groups.add_trace(go.Scatter(
+            x=[g.ror], y=[label], mode="markers", showlegend=False,
+            marker=dict(size=11, color=GROUP_COLORS.get(g.stratum, "#17becf"), symbol="square"),
+            error_x=dict(type="data", symmetric=False, array=[g.ror_high - g.ror], arrayminus=[g.ror - g.ror_low],
+                         color=GROUP_COLORS.get(g.stratum, "#17becf"), thickness=2, width=6),
+            hovertemplate=(f"<b>{name}</b><br>ROR %{{x:.2f}} (95% CI {g.ror_low:.2f}–{g.ror_high:.2f})"
+                           f"<br>a = {int(g.a):,}, b = {int(g.b):,}, c = {int(g.c):,}, d = {int(g.d):,}"
+                           f"<br>Signal (lower CI > 1): {'yes' if g.is_signal else 'no'}<extra></extra>"),
+        ))
+
+    # x range: every group's CI, the baseline band and ROR = 1, with a little room either side
+    shown = groups[~groups["too_few"]]
+    x_lo = min([1.0, baseline["ror_low"]] + shown["ror_low"].dropna().tolist())
+    x_hi = max([1.0, baseline["ror_high"]] + shown["ror_high"].dropna().tolist())
+    fig_groups.update_layout(
+        xaxis_title="Reporting Odds Ratio (log scale)", xaxis_type="log",
+        xaxis_range=[np.log10(x_lo) - 0.08, np.log10(x_hi) + 0.08],
+        yaxis=dict(categoryorder="array", categoryarray=labels[::-1], type="category"),   # first group on top
+        height=90 + 48 * max(len(labels), 1), template="plotly_dark",
+        margin=dict(l=10, r=30, t=40, b=40),
+    )
+    if labels:
+        st.plotly_chart(fig_groups, use_container_width=True)
+    st.caption(
+        "Each row is the ROR calculated with only that group's reports, all years together; the dashed line "
+        "and shaded band are the all-patients ROR and its 95% CI (the baseline). Reports with unknown sex or age "
+        "count only towards the baseline. Groups with fewer than 3 reports for this pair are not estimated "
+        "(PDF section 10). Differences show how reporting differs between groups, not differences in risk."
+        + source_note
+    )
+    with st.expander("Show the patient-group numbers"):
+        table = groups.assign(group=groups["stratum"].map(lambda s: GROUP_LABELS.get(s, s)))
+        st.dataframe(table[["group", "a", "b", "c", "d", "ror", "ror_low", "ror_high", "is_signal"]]
+                     .round({"ror": 2, "ror_low": 2, "ror_high": 2}), hide_index=True, use_container_width=True)
 
 st.markdown("---")
 
