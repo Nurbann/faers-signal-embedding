@@ -2,6 +2,7 @@ import streamlit as st
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 from pathlib import Path
 
 import custom_comparator   # live pairwise comparison against any drug (custom_comparator.py)
@@ -69,15 +70,12 @@ def load_medications():
 medications = load_medications()
 default_pairwise = medications.get(selected_drug)
 pairwise_options = sorted(d for d in medications if d != selected_drug)
-
 selected_pairwise = st.sidebar.selectbox(
     "Compare directly against",
     options=pairwise_options,
     index=pairwise_options.index(default_pairwise) if default_pairwise in pairwise_options else 0,
     format_func=lambda d: f"{d} (default)" if d == default_pairwise else d,
-    
 )
-
 is_custom = selected_pairwise != default_pairwise
 
 if not is_custom:
@@ -118,7 +116,7 @@ if not feat_row.empty:
     col_m1.metric("ROR (curated universe)", f"{r_feat.get('ror', 0):.2f}" if pd.notna(r_feat.get('ror')) else "n/a")
     col_m2.metric("PRR (curated universe)", f"{r_feat.get('prr', 0):.2f}" if pd.notna(r_feat.get('prr')) else "n/a")
     col_m3.metric("Reporting fraction", f"{r_feat.get('rf', 0):.3f}" if pd.notna(r_feat.get('rf')) else "n/a")
-     # signal_features has no n_reports column: the pair's report count is cell a of the 2x2 table
+    # signal_features has no n_reports column: the pair's report count is cell a of the 2x2 table
     col_m4.metric("Reports (this pair)", f"{int(r_feat.get('a', 0)):,}" if pd.notna(r_feat.get('a')) else "n/a")
     sig_val = "YES" if r_feat.get('is_signal') == True else "NO"
     col_m5.metric("Signal (lower CI > 1)", sig_val)
@@ -136,7 +134,7 @@ st.header("ROR across years")
 
 # filter annual records from signal_features_annual.csv using report count 'a'
 pair_annual_subset = annual_df[
-    (annual_df["canonical_drug"] == selected_drug) & 
+    (annual_df["canonical_drug"] == selected_drug) &
     (annual_df["pt"] == selected_event)
 ]
 
@@ -158,7 +156,7 @@ else:
 
 chart_data = pair_annual_subset[pair_annual_subset["a"] >= min_reports_slider]
 
-#---- click a point -> zoom to that year and show its breakdown ----
+# ---- click a point -> zoom to that year and show its breakdown ----
 # The clicked year is kept in session_state for this drug + event, so it survives the chart
 # being redrawn (zoomed). "Show all years" clears it and gives the chart a fresh key, which
 # also clears Plotly's own selection.
@@ -182,7 +180,6 @@ comparators_to_plot = [
     ("same_class", "Same therapeutic class", "#ff7f0e", "dash"),
     # the comparator column holds "pairwise", not the comparator drug's name
     ("pairwise", f"Pairwise vs {selected_pairwise}" + (" (custom)" if is_custom else ""), "#2ca02c", "dot")
-    
 ]
 
 for comp_key, comp_label, comp_color, comp_dash in comparators_to_plot:
@@ -321,22 +318,23 @@ elif is_custom and DATABASE_PATH.exists():
     st.caption(f"{selected_pairwise} has no reports outside {selected_drug}'s own reports, so there is nothing to compare against.")
 
 # ==================== ROR BY PATIENT GROUP (SEX / AGE) ====================
-# Each row is the same ROR calculated with only one group's reports (PDF section 10), drawn
-# against the all-patients ROR as a baseline. Age bands are under 21, 21-64 and 65+.
-# With data/faers.duckdb these are calculated by custom_comparator.subgroups() (checked to
-# match signal_features_strata exactly). Without it, the precomputed handoff table
-# signal_features_strata.csv is used, which only has the pipeline's under 65 / 65+ split.
+# The same ROR calculated with only one group's reports (PDF section 10), shown for all three
+# comparators side by side: same rows, same ROR scale, so a row can be read straight across.
+# Each panel's dashed line and shaded band are that comparator's all-patients ROR (the
+# baseline). Age bands are under 21, 21-64 and 65+. With data/faers.duckdb the groups are
+# calculated by custom_comparator.subgroups() (checked to match signal_features_strata
+# exactly). Without it, the precomputed handoff table signal_features_strata.csv is used,
+# which only has the pipeline's under 65 / 65+ split.
 st.subheader("ROR by patient group")
 
 GROUP_LABELS = {"male": "Male", "female": "Female", "under_21": "Under 21", "21_to_64": "21–64",
                 "65_plus": "65 and over", "under_65": "Under 65"}
-GROUP_COLORS = {"male": "#9467bd", "female": "#9467bd"}          # sex groups purple; age groups teal (default below)
-
-subgroup_comparators = {"curated_universe": "Curated universe",
-                        "same_class": "Same therapeutic class",
-                        "pairwise": f"Pairwise vs {selected_pairwise}" + (" (custom)" if is_custom else "")}
-subgroup_comp = st.radio("Compare against", options=list(subgroup_comparators),
-                         format_func=subgroup_comparators.get, horizontal=True, key="subgroup_comparator")
+# same colours as the ROR-across-years chart, so each panel matches its line there
+SUBGROUP_PANELS = [
+    ("curated_universe", "Curated universe", "#1f77b4"),
+    ("same_class", "Same therapeutic class", "#ff7f0e"),
+    ("pairwise", f"Pairwise vs {selected_pairwise}" + (" (custom)" if is_custom else ""), "#2ca02c"),
+]
 
 @st.cache_data(show_spinner="Calculating patient groups...")
 def live_subgroups(drug, pt, comparator, pairwise_drug):
@@ -355,92 +353,127 @@ def load_strata():
     path = REPO_PATH / "handoff" / "signal_features_strata.csv"
     return pd.read_csv(path) if path.exists() else None
 
-groups, baseline, source_note, explained = pd.DataFrame(), None, "", False
-if DATABASE_PATH.exists():
-    try:
-        live = live_subgroups(selected_drug, selected_event, subgroup_comp, selected_pairwise)
-    except Exception as err:                       # e.g. the database is locked by run_pipeline.py
-        live, explained = pd.DataFrame(), True
-        st.warning(f"Couldn't calculate the patient groups from data/faers.duckdb: {err}")
-    if not live.empty:
-        baseline = live[live["stratum"] == "all"].iloc[0]
-        groups = live[live["stratum"] != "all"]
-elif subgroup_comp == "pairwise" and is_custom:
-    st.info("Patient groups for a custom pairwise comparator need data/faers.duckdb.")
-    explained = True
-else:
+def patient_groups_for(comp):
+    """(groups, baseline, why_empty) for one comparator."""
+    if DATABASE_PATH.exists():
+        try:
+            live = live_subgroups(selected_drug, selected_event, comp, selected_pairwise)
+        except Exception as err:                   # e.g. the database is locked by run_pipeline.py
+            return pd.DataFrame(), None, f"Couldn't read data/faers.duckdb: {err}"
+        if live.empty:
+            return pd.DataFrame(), None, ("No same-class comparator: the drug is alone in its class."
+                                          if comp == "same_class" else "Nothing to compare against.")
+        return live[live["stratum"] != "all"], live[live["stratum"] == "all"].iloc[0], ""
+    if comp == "pairwise" and is_custom:
+        return pd.DataFrame(), None, "A custom pairwise comparator needs data/faers.duckdb."
     strata_df = load_strata()
-    if strata_df is not None:
-        g = strata_df[(strata_df["canonical_drug"] == selected_drug) & (strata_df["pt"] == selected_event) &
-                      (strata_df["comparator"] == subgroup_comp)].copy()
-        g["too_few"] = False
-        order = ["male", "female", "under_65", "65_plus"]
-        groups = g.set_index("stratum").reindex([s for s in order if s in set(g["stratum"])]).reset_index()
-        b = features_df[(features_df["canonical_drug"] == selected_drug) & (features_df["pt"] == selected_event) &
-                        (features_df["comparator"] == subgroup_comp)]
-        baseline = b.iloc[0] if not b.empty else None
-        source_note = (" Without data/faers.duckdb the precomputed groups are shown (under 65 / 65+); "
-                       "the under 21 and 21–64 groups need the database.")
+    b = features_df[(features_df["canonical_drug"] == selected_drug) & (features_df["pt"] == selected_event) &
+                    (features_df["comparator"] == comp)]
+    if strata_df is None or b.empty:
+        return pd.DataFrame(), None, ("No same-class comparator: the drug is alone in its class."
+                                      if comp == "same_class" else "No results for this comparator.")
+    g = strata_df[(strata_df["canonical_drug"] == selected_drug) & (strata_df["pt"] == selected_event) &
+                  (strata_df["comparator"] == comp)].copy()
+    g["too_few"] = False
+    order = ["male", "female", "under_65", "65_plus"]
+    g = g.set_index("stratum").reindex([s for s in order if s in set(g["stratum"])]).reset_index()
+    return g, b.iloc[0], ""
 
-if baseline is None:
-    if not explained:
-        st.info("No patient-group results for this comparator: "
-            + ("the drug is alone in its class." if subgroup_comp == "same_class" else "nothing to compare against."))
-else:
-    fig_groups = go.Figure()
-    # baseline: all patients, as a dashed line with its 95% CI as a shaded band
-    fig_groups.add_vrect(x0=baseline["ror_low"], x1=baseline["ror_high"], fillcolor="#1f77b4", opacity=0.15, line_width=0, layer="below")
-    fig_groups.add_vline(x=baseline["ror"], line_dash="dash", line_color="#1f77b4", line_width=2)
-    fig_groups.add_vline(x=1.0, line_dash="dot", line_color="gray")
-    # Labels are added separately: on a log axis an annotation's x is log10(value), and
-    # add_vline's own annotation_text gets that wrong.
-    fig_groups.add_annotation(x=np.log10(baseline["ror"]), y=1, xref="x", yref="paper", yanchor="bottom",
-                              text=f"All patients: {baseline['ror']:.2f}", showarrow=False, font=dict(color="#1f77b4"))
-    fig_groups.add_annotation(x=0, y=0, xref="x", yref="paper", yanchor="top", xanchor="left",
-                              text=" ROR = 1", showarrow=False, font=dict(color="gray", size=11))
+panel_data = {comp: patient_groups_for(comp) for comp, _, _ in SUBGROUP_PANELS}
 
-    labels, too_few_labels = [], []
-    for g in groups.itertuples():
-        name = GROUP_LABELS.get(g.stratum, g.stratum)
-        label = f"{name} (too few reports)" if g.too_few else f"{name} · {int(g.a):,} reports"
-        labels.append(label)
-        if g.too_few:
-            too_few_labels.append(name)
+# Rows shared by all panels. A group's report count (a) doesn't depend on the comparator, so
+# its label is the same in every panel.
+row_labels, row_of = [], {}
+for comp, _, _ in SUBGROUP_PANELS:
+    for g in panel_data[comp][0].itertuples():
+        if g.stratum in row_of:
             continue
-        fig_groups.add_trace(go.Scatter(
-            x=[g.ror], y=[label], mode="markers", showlegend=False,
-            marker=dict(size=11, color=GROUP_COLORS.get(g.stratum, "#17becf"), symbol="square"),
-            error_x=dict(type="data", symmetric=False, array=[g.ror_high - g.ror], arrayminus=[g.ror - g.ror_low],
-                         color=GROUP_COLORS.get(g.stratum, "#17becf"), thickness=2, width=6),
-            hovertemplate=(f"<b>{name}</b><br>ROR %{{x:.2f}} (95% CI {g.ror_low:.2f}–{g.ror_high:.2f})"
-                           f"<br>a = {int(g.a):,}, b = {int(g.b):,}, c = {int(g.c):,}, d = {int(g.d):,}"
-                           f"<br>Signal (lower CI > 1): {'yes' if g.is_signal else 'no'}<extra></extra>"),
-        ))
+        name = GROUP_LABELS.get(g.stratum, g.stratum)
+        row_of[g.stratum] = f"{name} (too few reports)" if g.too_few else f"{name} · {int(g.a):,} reports"
+        row_labels.append(row_of[g.stratum])
 
-    # x range: every group's CI, the baseline band and ROR = 1, with a little room either side
-    shown = groups[~groups["too_few"]]
-    x_lo = min([1.0, baseline["ror_low"]] + shown["ror_low"].dropna().tolist())
-    x_hi = max([1.0, baseline["ror_high"]] + shown["ror_high"].dropna().tolist())
-    fig_groups.update_layout(
-        xaxis_title="Reporting Odds Ratio (log scale)", xaxis_type="log",
-        xaxis_range=[np.log10(x_lo) - 0.08, np.log10(x_hi) + 0.08],
-        yaxis=dict(categoryorder="array", categoryarray=labels[::-1], type="category"),   # first group on top
-        height=90 + 48 * max(len(labels), 1), template="plotly_dark",
-        margin=dict(l=10, r=30, t=40, b=40),
-    )
-    if labels:
-        st.plotly_chart(fig_groups, use_container_width=True)
+if not row_labels:
+    st.info("No patient-group results for this pair.")
+else:
+    titles = []
+    for comp, label, _ in SUBGROUP_PANELS:
+        base = panel_data[comp][1]
+        titles.append(f"<b>{label}</b><br>all patients: {base['ror']:.2f} ({base['ror_low']:.2f}–{base['ror_high']:.2f})"
+                      if base is not None else f"<b>{label}</b>")
+    fig_groups = make_subplots(rows=1, cols=3, shared_yaxes=True, horizontal_spacing=0.025, subplot_titles=titles)
+
+    # one ROR scale for all three panels: every group's CI, every baseline band and ROR = 1
+    lows, highs = [1.0], [1.0]
+    for groups, base, _ in panel_data.values():
+        if base is not None:
+            lows.append(base["ror_low"]); highs.append(base["ror_high"])
+        if not groups.empty:
+            shown = groups[~groups["too_few"]]
+            lows += shown["ror_low"].dropna().tolist(); highs += shown["ror_high"].dropna().tolist()
+    x_range = [np.log10(min(lows)) - 0.08, np.log10(max(highs)) + 0.08]
+
+    for col, (comp, label, color) in enumerate(SUBGROUP_PANELS, start=1):
+        groups, base, why_empty = panel_data[comp]
+        xref = "x" if col == 1 else f"x{col}"
+        fig_groups.add_vline(x=1.0, line_dash="dot", line_color="gray", row=1, col=col, exclude_empty_subplots=False)
+        if base is None:
+            fig_groups.add_annotation(x=0.5, y=0.5, xref=f"{xref} domain", yref="y domain", text=why_empty,
+                                      showarrow=False, font=dict(color="gray", size=12), width=220)
+            continue
+        # exclude_empty_subplots=False: the points are added after these lines, and Plotly
+        # otherwise skips lines on a panel that has no points yet
+        fig_groups.add_vrect(x0=base["ror_low"], x1=base["ror_high"], fillcolor=color, opacity=0.13, line_width=0,
+                             layer="below", row=1, col=col, exclude_empty_subplots=False)
+        fig_groups.add_vline(x=base["ror"], line_dash="dash", line_color=color, line_width=2, row=1, col=col,
+                             exclude_empty_subplots=False)
+        for g in groups.itertuples():
+            if g.too_few:
+                continue
+            name = GROUP_LABELS.get(g.stratum, g.stratum)
+            fig_groups.add_trace(go.Scatter(
+                x=[g.ror], y=[row_of[g.stratum]], mode="markers", showlegend=False,
+                marker=dict(size=11, color=color, symbol="square"),
+                error_x=dict(type="data", symmetric=False, array=[g.ror_high - g.ror], arrayminus=[g.ror - g.ror_low],
+                             color=color, thickness=2, width=6),
+                hovertemplate=(f"<b>{name}</b> · {label}<br>ROR %{{x:.2f}} (95% CI {g.ror_low:.2f}–{g.ror_high:.2f})"
+                               f"<br>all patients: {base['ror']:.2f}"
+                               f"<br>a = {int(g.a):,}, b = {int(g.b):,}, c = {int(g.c):,}, d = {int(g.d):,}"
+                               f"<br>Signal (lower CI > 1): {'yes' if g.is_signal else 'no'}<extra></extra>"),
+            ), row=1, col=col)
+
+    # ticks at 1, 2, 5 x 10^k inside the range, so the narrow panels stay readable
+    tick_vals = [m * 10.0 ** k for k in range(-3, 6) for m in (1, 2, 5)
+                 if x_range[0] <= np.log10(m * 10.0 ** k) <= x_range[1]]
+    fig_groups.update_xaxes(type="log", range=x_range, title_text="ROR (log scale)",
+                            tickvals=tick_vals, ticktext=[f"{v:g}" for v in tick_vals])
+    fig_groups.update_yaxes(categoryorder="array", categoryarray=row_labels[::-1], type="category")  # first group on top
+    fig_groups.update_layout(height=150 + 48 * len(row_labels), template="plotly_dark",
+                             margin=dict(l=10, r=10, t=70, b=40))
+    st.plotly_chart(fig_groups, use_container_width=True)
+
+    source_note = ("" if DATABASE_PATH.exists() else
+                   " Without data/faers.duckdb the precomputed groups are shown (under 65 / 65+); "
+                   "the under 21 and 21–64 groups need the database.")
     st.caption(
-        "Each row is the ROR calculated with only that group's reports, all years together; the dashed line "
-        "and shaded band are the all-patients ROR and its 95% CI (the baseline). Reports with unknown sex or age "
-        "count only towards the baseline. Groups with fewer than 3 reports for this pair are not estimated "
-        "(PDF section 10). Differences show how reporting differs between groups, not differences in risk."
-        + source_note
+        "Each row is the ROR calculated with only that group's reports, all years together, against each comparator. "
+        "In each panel the dashed line and shaded band are the all-patients ROR and its 95% CI (the baseline), and "
+        "the dotted line is ROR = 1. All three panels use the same scale, so you can read a row straight across. "
+        "Reports with unknown sex or age count only towards the baseline. Groups with fewer than 3 reports for this "
+        "pair are not estimated (PDF section 10). Differences show how reporting differs between groups, not "
+        "differences in risk." + source_note
     )
     with st.expander("Show the patient-group numbers"):
-        table = groups.assign(group=groups["stratum"].map(lambda s: GROUP_LABELS.get(s, s)))
-        st.dataframe(table[["group", "a", "b", "c", "d", "ror", "ror_low", "ror_high", "is_signal"]]
-                     .round({"ror": 2, "ror_low": 2, "ror_high": 2}), hide_index=True, use_container_width=True)
+        tables = []
+        for comp, label, _ in SUBGROUP_PANELS:
+            groups, base, _ = panel_data[comp]
+            if base is None:
+                continue
+            both = pd.concat([pd.DataFrame([base]).assign(stratum="all"), groups], ignore_index=True)
+            tables.append(both.assign(comparator=label,
+                                      group=both["stratum"].map(lambda s: "All patients" if s == "all" else GROUP_LABELS.get(s, s))))
+        if tables:
+            st.dataframe(pd.concat(tables, ignore_index=True)[["comparator", "group", "a", "b", "c", "d", "ror", "ror_low", "ror_high", "is_signal"]]
+                         .round({"ror": 2, "ror_low": 2, "ror_high": 2}), hide_index=True, use_container_width=True)
 
 st.markdown("---")
 
