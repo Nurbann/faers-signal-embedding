@@ -59,14 +59,48 @@ cmpt496-faers-signal-embedding/
 
 ### 3. Install Python packages
 
-Requires Python 3.10 or newer.
+Requires Python 3.10 to 3.14 and DuckDB 1.x (not DuckDB 2.0; see below).
 
-```
-pip install duckdb pandas scikit-learn
-```
+pip install "duckdb<2" pandas scikit-learn
 
-duckdb runs all the pipeline scripts. pandas and scikit-learn are used by pipeline/section14_embedding.py
-(robust scaling) and exploration/section9_check_temporal.py
+The quotes around duckdb<2 are needed, or the terminal reads < as a redirect. This installs DuckDB 1.5.6, the last 1.x version.
+
+duckdb runs all the pipeline scripts. pandas and scikit-learn are used by pipeline/section14_embedding.py (robust scaling) and exploration/section9_check_temporal.py
+
+**Why DuckDB 2.0 doesn't work**
+
+DuckDB 2.0 (October 2026) removed fetchone() from the results of con.sql(...). Our scripts use con.sql(...).fetchone() to read single numbers, such as a count of reports, so with DuckDB 2.0 they stop with:
+
+AttributeError: Relations no longer have fetchone(): a relation keeps no result between calls,
+so every call runs it again. Use rel.limit(1).fetchall() instead
+
+python run_pipeline.py gets through sections 3 to 7 and then fails at pipeline/section8_signals.py. The same call is also in export_handoff.py, export_tables.py, exploration/section2_check_data.py and exploration/section3_build_drug_corrections.py. Everything else we use (fetchall(), .df(), con.execute(...).fetchone()) still works in 2.0. Until those lines are changed, install DuckDB 1.x.
+
+To check which version you have:
+
+python -c "import duckdb; print(duckdb.__version__)"
+
+If it prints 2.x, run pip install "duckdb<2" to go back to 1.5.6.
+
+Why you may need an older Python
+
+DuckDB 1.5.6 only has ready-made installers for Python 3.10, 3.11, 3.12, 3.13 and 3.14. On a newer Python (3.15 or later), pip install "duckdb<2" finds no installer for your Python and tries to build DuckDB from source, which fails or takes a very long time, while plain pip install duckdb gives you 2.0. So if python --version shows 3.15 or newer, install Python 3.14 alongside it (from python.org) and run the project in a virtual environment that uses 3.14:
+
+Windows:
+
+py -3.14 -m venv .venv
+.venv\Scripts\activate
+pip install "duckdb<2" pandas scikit-learn
+
+macOS / Linux:
+
+python3.14 -m venv .venv
+source .venv/bin/activate
+pip install "duckdb<2" pandas scikit-learn
+
+Run .venv\Scripts\activate (Windows) or source .venv/bin/activate (macOS / Linux) again each time you open a new terminal, before running the scripts. The .venv folder stays on your computer (.gitignore keeps it off GitHub).
+
+If you already ran the pipeline with DuckDB 2.0: DuckDB 1.x can't open a database file that 2.0 created ("The database file was created with a newer version of DuckDB"). Delete the data/ folder and run python run_pipeline.py again after switching to 1.x.
 
 ## Running
 
