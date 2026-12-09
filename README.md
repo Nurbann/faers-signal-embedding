@@ -137,6 +137,25 @@ python exploration/section5_check_events.py
 python exploration/section9_check_temporal.py
 ```
 
+### Machine learning
+
+Run this after run_pipeline.py and export_handoff.py (it reads the handoff/ folder):
+
+```
+pip install -r ml/requirements.txt
+python ml/run_ml.py
+```
+
+It runs the ML steps in order and draws the charts. Results go to outputs/ml/, charts to outputs/figures/ and each step's printout to outputs/ml/logs/ (none of these are on GitHub). Every random step uses seed 42, so the same raw CSV and the same package versions give the same numbers.
+
+To check that a rebuild gives the same results:
+
+```
+python ml/check_reproducible.py save my_copy
+(rebuild: run_pipeline.py, export_handoff.py, ml/run_ml.py)
+python ml/check_reproducible.py compare my_copy
+```
+
 ## Folders
 
 | Folder | Purpose |
@@ -146,6 +165,8 @@ python exploration/section9_check_temporal.py
 | `exploration/` | Scripts used to inspect the data and build reference files |
 | `pipeline/` | Scripts that build the tables, one per PDF section |
 | `data/` | The database the pipeline creates (not on GitHub) |
+| `ml/` | The machine learning scripts |
+| `outputs/` | ML results and charts made by ml/run_ml.py (not on GitHub) |
 
 ### About reference/medications.csv
 
@@ -301,6 +322,22 @@ Tables:
 
 Most pairs are missing at least one dimension (persistence / trend / volatility need 3+ years with 3+ reports; class anomaly needs 3+ class peers), so drugs in classes of 1-3 drugs aren't in the embedding. 
 To get the file for the ML work: python export_tables.py signal_embeddings
+
+### About the machine learning
+
+The ML scripts are in ml/ and each one can also be run on its own, in this order:
+
+| Script | What it does |
+|---|---|
+| step1_health_check.py | Checks the embedding: size, missing dimensions, correlations, extreme values, well-known side effects |
+| step2_signal_ml.py | Look-alikes (nearest neighbours), odd ones out (Isolation Forest), the 2-D map (UMAP) and groups (HDBSCAN) on the 12,287 pairs. Compares the odd ones out with a plain ROR ranking |
+| step3_checks.py | Are there real groups? Is the map trustworthy? Are the results stable? Ablation |
+| step4_events_and_drugs.py | Side-effect families and drug groups, using all 55 drugs |
+| make_figures.py | Draws the 9 charts from the saved results, with a caption for each in outputs/figures/captions.txt |
+
+common.py holds the shared settings (the 8 dimensions, the ablation models, seed 42).
+requirements.txt lists the exact package versions used, because UMAP and scikit-learn can
+give slightly different numbers in other versions.
 
 ### About data/
 
